@@ -112,6 +112,15 @@ export function cardRoutes(pool: Pool) {
       const lo = after ?? (b.beforeCardId === null ? (await c.query(
         "SELECT max(position) AS p FROM cards WHERE column_id = $1 AND id <> $2", [b.columnId, id])).rows[0].p : null);
       const hi = before;
+      // the client's neighbours must still be adjacent; if someone dropped a card in between since
+      // this client last synced, its view is stale - ask it to refetch rather than guess
+      const between = (await c.query(
+        `SELECT count(*)::int AS n FROM cards WHERE column_id = $1 AND id <> $2
+           AND ($3::text IS NULL OR position > $3) AND ($4::text IS NULL OR position < $4)`,
+        [b.columnId, id, lo, hi])).rows[0].n;
+      if (between > 0 && !(b.afterCardId === null && b.beforeCardId === null)) {
+        throw new HttpError(409, "the board changed, please retry", { stale: true });
+      }
       const card = (await c.query(`UPDATE cards SET column_id = $2, position = $3, version = version + 1, updated_at = now()
                                    WHERE id = $1 RETURNING ${CARD_COLS}`, [id, b.columnId, keyBetween(lo, hi)])).rows[0];
       await log(c, boardId, req.user!.id, "card.moved", { id, to: b.columnId });
