@@ -1,6 +1,5 @@
 x-api: &api
   build: ./server
-  image: flowboard-api:latest
   environment:
     DATABASE_URL: postgresql://kanban:kanban@db:5432/kanban
     JWT_SECRET: ${JWT_SECRET:-change-me}
